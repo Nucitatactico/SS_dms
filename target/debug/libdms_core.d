@@ -1,0 +1,1 @@
+/home/nucita/personal/dms/target/debug/libdms_core.rlib: /home/nucita/personal/dms/crates/dms-core/src/document.rs /home/nucita/personal/dms/crates/dms-core/src/error.rs /home/nucita/personal/dms/crates/dms-core/src/lib.rs

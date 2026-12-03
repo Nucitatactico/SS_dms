@@ -1,0 +1,9 @@
+[package]
+name = "dms-server"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+dms-core.workspace = true
+axum.workspace = true
+tokio.workspace = true
