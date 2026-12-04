@@ -1,17 +1,30 @@
 [workspace]
 resolver = "2"
-members = ["crates/dms-core", "crates/dms-server"]
+members = [
+    "crates/dms-core",
+    "crates/dms-accounts",
+    "crates/dms-documents",
+    "crates/dms-server",
+]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
 
 [workspace.dependencies]
-axum = "0.8"
+axum = { version = "0.8", features = ["multipart"] }
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 async-trait = "0.1"
 thiserror = "2"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "migrate", "macros"] }
+sha2 = "0.10"
+hex = "0.4"
+argon2 = "0.5"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 dms-core = { path = "crates/dms-core" }
+dms-accounts = { path = "crates/dms-accounts" }
+dms-documents = { path = "crates/dms-documents" }

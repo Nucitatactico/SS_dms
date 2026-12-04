@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DMS · Prácticas de campo</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+  input, button { padding: .4rem; margin: .2rem 0; }
+  fieldset { margin: 1rem 0; }
+  li { margin: .4rem 0; }
+  .err { color: #b00; }
+  .hint { color: #666; font-size: .9rem; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1>DMS · Prácticas de campo</h1>
+
+<section id="auth">
+  <h2>Entrar o crear perfil</h2>
+  <p>
+    <label>Número de cuenta <input id="cuenta" inputmode="numeric" maxlength="9" autocomplete="username"></label><br>
+    <label>Contraseña <input id="pass" type="password" autocomplete="current-password"></label>
+  </p>
+  <button id="login">Entrar</button>
+  <button id="register">Crear perfil</button>
+  <p id="authMsg" class="err"></p>
+</section>
+
+<section id="profile" hidden>
+  <p>
+    <strong id="who"></strong> · cuenta <span id="acct"></span> · roles: <span id="roles"></span>
+    <button id="logout">Salir</button>
+  </p>
+
+  <fieldset>
+    <legend>Mis datos</legend>
+    <label>Nombre completo <input id="nombre" size="40"></label>
+    <button id="saveName">Guardar</button>
+    <div id="nameHint" class="hint" hidden>Completa tu nombre: ahora aparece tu número de cuenta.</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Inicio de servicio social</legend>
+    <p class="hint">Si ya lo iniciaste, sube el papel de inicio (PDF) y la fecha.</p>
+    <label>Fecha de inicio <input id="fecha" type="date"></label><br>
+    <input id="inicioFile" type="file" accept="application/pdf">
+    <button id="saveInicio">Guardar inicio</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>Otros documentos</legend>
+    <input id="otroFile" type="file" accept="application/pdf">
+    <button id="uploadOtro">Subir PDF</button>
+  </fieldset>
+
+  <p id="msg" class="err"></p>
+  <h3>Mis documentos</h3>
+  <ul id="list"></ul>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+const TYPES = { inicio_servicio: 'Inicio de servicio social' };
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { credentials: 'same-origin', ...opts });
+  if (!r.ok) throw new Error(await r.text());
+  return r.status === 204 ? null : r.json();
+}
+const jsonReq = (method, body) => ({
+  method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+});
+const msg = t => { $('msg').textContent = t || ''; };
+
+function show(loggedIn) {
+  $('auth').hidden = loggedIn;
+  $('profile').hidden = !loggedIn;
+}
+
+async function auth(path) {
+  try {
+    await api(path, jsonReq('POST', {
+      numero_cuenta: $('cuenta').value.trim(), password: $('pass').value,
+    }));
+    $('pass').value = '';
+    $('authMsg').textContent = '';
+    await load();
+  } catch (e) { $('authMsg').textContent = e.message; }
+}
+
+async function load() {
+  let me;
+  try { me = await api('/api/me'); } catch { show(false); return; }
+  show(true);
+  $('who').textContent = me.full_name;
+  $('acct').textContent = me.numero_cuenta || '';
+  $('roles').textContent = me.roles.join(', ');
+  $('nombre').value = me.full_name;
+  $('nameHint').hidden = me.full_name !== me.numero_cuenta;
+  $('fecha').value = me.fecha_ingreso || '';
+  await listDocs();
+}
+
+async function listDocs() {
+  const ul = $('list');
+  ul.innerHTML = '';
+  try {
+    for (const d of await api('/api/documents')) {
+      const li = document.createElement('li');
+      li.append((TYPES[d.doc_type] || 'Sin clasificar') + ' · ' + d.uploaded_at.slice(0, 10) + ' · ');
+      const code = document.createElement('code');
+      code.textContent = d.file_hash.slice(0, 10);
+      li.append(code, ' ');
+      const a = document.createElement('a');
+      a.href = '/api/documents/' + d.id + '/download';
+      a.textContent = 'descargar';
+      li.append(a, ' ');
+      const b = document.createElement('button');
+      b.textContent = 'eliminar';
+      b.onclick = async () => {
+        try { await api('/api/documents/' + d.id, { method: 'DELETE' }); } catch (e) { msg(e.message); }
+        listDocs();
+      };
+      li.append(b);
+      ul.append(li);
+    }
+  } catch (e) { msg(e.message); }
+}
+
+function upload(file, docType) {
+  const fd = new FormData();
+  fd.append('file', file);
+  if (docType) fd.append('doc_type', docType);
+  return api('/api/documents', { method: 'POST', body: fd });
+}
+
+$('login').onclick = () => auth('/api/login');
+$('register').onclick = () => auth('/api/register');
+$('logout').onclick = async () => { await api('/api/logout', { method: 'POST' }); show(false); };
+
+$('saveName').onclick = async () => {
+  try { msg(); await api('/api/me', jsonReq('PUT', { full_name: $('nombre').value })); await load(); }
+  catch (e) { msg(e.message); }
+};
+
+$('saveInicio').onclick = async () => {
+  const f = $('inicioFile').files[0];
+  const fecha = $('fecha').value;
+  if (!f && !fecha) return msg('Elige el PDF o la fecha de inicio');
+  try {
+    msg();
+    if (f) await upload(f, 'inicio_servicio');
+    if (fecha) await api('/api/me', jsonReq('PUT', { fecha_ingreso: fecha }));
+    $('inicioFile').value = '';
+    await load();
+  } catch (e) { msg(e.message); }
+};
+
+$('uploadOtro').onclick = async () => {
+  const f = $('otroFile').files[0];
+  if (!f) return msg('Elige un PDF');
+  try { msg(); await upload(f, null); $('otroFile').value = ''; await listDocs(); }
+  catch (e) { msg(e.message); }
+};
+
+load();
+</script>
+</body>
+</html>
